@@ -1,0 +1,324 @@
+{
+  "name": "Canal Dark YouTube - Pipeline Automático",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "38088fe8-a970-4ec5-8484-b641bdeaa9c4",
+      "name": "Agendamento Diário",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [-2416, 304]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {"id": "f1", "name": "niche", "value": "histórias sombrias, mistérios não solucionados e curiosidades perturbadoras", "type": "string"},
+            {"id": "f2", "name": "language", "value": "pt-BR", "type": "string"},
+            {"id": "f3", "name": "voiceId", "value": "pt-BR-FranciscaNeural", "type": "string"},
+            {"id": "f4", "name": "scenesCount", "value": 6, "type": "number"},
+            {"id": "f5", "name": "resolution", "value": "full-hd", "type": "string"},
+            {"id": "f6", "name": "youtubeCategoryId", "value": "24", "type": "string"},
+            {"id": "f7", "name": "youtubeRegion", "value": "BR", "type": "string"},
+            {"id": "f8", "name": "youtubePrivacyStatus", "value": "public", "type": "string"}
+          ]
+        },
+        "options": {}
+      },
+      "id": "c09cc034-5c34-446d-9116-799afab8bbbf",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-2192, 304]
+    },
+    {
+      "parameters": {
+        "documentId": {"__rl": true, "value": "YOUR_GOOGLE_SHEET_ID", "mode": "list", "cachedResultName": "Canal Dark ", "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"},
+        "sheetName": {"__rl": true, "value": "gid=0", "mode": "list", "cachedResultName": "Página1", "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"},
+        "filtersUI": {"values": [{"lookupColumn": "status", "lookupValue": "in_progress"}]},
+        "options": {"returnFirstMatch": true}
+      },
+      "id": "210d303c-4035-4f0f-afb1-8fc7a2033624",
+      "name": "Ler Calendário de Conteúdo",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [-1968, 304],
+      "alwaysOutputData": true,
+      "credentials": {"googleSheetsOAuth2Api": {"id": "REPLACE_WITH_YOUR_CREDENTIAL_ID", "name": "Google Sheets account"}}
+    },
+    {
+      "parameters": {"jsCode": "const rows = $input.all().map(i => i.json);\nconst active = rows.find(r => (r.status || '').toString().toLowerCase() === 'in_progress');\nif (active) {\n  return [{ json: {\n    hasStory: true,\n    storyTitle: active.topic,\n    niche: active.niche || $('Config').first().json.niche,\n    totalParts: Number(active.total_parts) || 1,\n    currentPart: Number(active.current_part) || 1,\n    summarySoFar: active.summary_so_far || ''\n  } }];\n}\nreturn [{ json: { hasStory: false } }];"},
+      "id": "83ab045e-f24c-4516-81ff-3367c9dbd0fb",
+      "name": "Selecionar Tema Pendente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1744, 304]
+    },
+    {
+      "parameters": {
+        "conditions": {"options": {"caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2}, "combinator": "and", "conditions": [{"id": "c1", "leftValue": "={{ $json.hasStory }}", "rightValue": true, "operator": {"type": "boolean", "operation": "true", "singleValue": true}}]},
+        "options": {}
+      },
+      "id": "aa7a443e-b131-49bb-b9b8-e92181f999be",
+      "name": "Tem Tema Pendente?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [-1520, 304]
+    },
+    {
+      "parameters": {"jsCode": "const niche = $('Config').first().json.niche;\nconst usedTopics = $('Buscar Temas Já Usados').all()\n  .map(i => (i.json.topic || '').toString().trim())\n  .filter(Boolean);\nconst uniqueTopics = [...new Set(usedTopics)];\nconst usedTopicsList = uniqueTopics.length\n  ? `Temas JÁ USADOS neste canal (NÃO repita nenhum destes nem crie algo muito parecido):\\n- ${uniqueTopics.join('\\n- ')}`\n  : 'Nenhum tema foi usado ainda neste canal.';\n\nconst systemPrompt = 'Você é um roteirista especialista em canais \"dark\" do YouTube (sem rosto, narração + imagens), especializado em histórias em SÉRIE divididas em partes publicadas uma por dia. Gere APENAS um JSON válido, sem markdown e sem texto fora do JSON, no formato {\"story_title\": string, \"niche\": string, \"total_parts\": number}. O total_parts deve ser um número inteiro entre 3 e 7, escolhido de acordo com a complexidade da história. O tema deve ser específico, intrigante, nunca genérico, com potencial real para ser dividido em capítulos com ganchos entre eles, e deve ser DIFERENTE de qualquer tema já usado no canal.';\n\nconst requestBody = {\n  model: 'claude-haiku-4-5',\n  max_tokens: 512,\n  system: systemPrompt,\n  messages: [\n    { role: 'user', content: `Nicho do canal: ${niche}\\n\\n${usedTopicsList}\\n\\nCrie uma nova história em série para este nicho, em português do Brasil, com um tema diferente dos já usados.` }\n  ]\n};\nreturn [{ json: { requestBody } }];"},
+      "id": "543d826f-7ac2-4349-83ac-d9762340891e",
+      "name": "Montar Prompt do Tema",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1408, 576]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{"name": "anthropic-version", "value": "2023-06-01"}]},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.requestBody) }}",
+        "options": {"timeout": 60000}
+      },
+      "id": "07df65fb-5830-4133-b42a-f0765d312b8f",
+      "name": "Claude - Gerar Tema",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [-1088, 576],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {"anthropicApi": {"id": "REPLACE_WITH_YOUR_CREDENTIAL_ID", "name": "Anthropic API"}},
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {"jsCode": "const raw = $input.first().json.content[0].text;\nconst cleaned = raw.trim().replace(/^```json\\s*/i, '').replace(/^```\\s*/, '').replace(/```\\s*$/, '');\nlet parsed;\ntry {\n  parsed = JSON.parse(cleaned);\n} catch (e) {\n  throw new Error(`Falha ao interpretar JSON da nova história: ${e.message} | Conteúdo: ${cleaned.slice(0, 300)}`);\n}\nconst totalParts = Math.max(3, Math.min(7, Number(parsed.total_parts) || 5));\nreturn [{ json: {\n  hasStory: false,\n  storyTitle: parsed.story_title,\n  niche: parsed.niche || $('Config').first().json.niche,\n  totalParts,\n  currentPart: 1,\n  summarySoFar: ''\n} }];"},
+      "id": "3039b2dc-6568-4e51-bbd1-a3e7a0da59a3",
+      "name": "Parse Tema Gerado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-736, 560]
+    },
+    {"parameters": {}, "id": "191bedfc-6e8f-4b84-9ec1-19436b332375", "name": "Unir Tema", "type": "n8n-nodes-base.merge", "typeVersion": 3.2, "position": [-624, 304]},
+    {
+      "parameters": {"jsCode": "const config = $('Config').first().json;\nconst storyTitle = $json.storyTitle;\nconst niche = $json.niche;\nconst totalParts = $json.totalParts;\nconst currentPart = $json.currentPart;\nconst summarySoFar = $json.summarySoFar;\n\nconst isFirst = currentPart === 1;\nconst isLast = currentPart === totalParts;\n\nlet continuityInstruction;\nif (isFirst) {\n  continuityInstruction = `Esta é a PARTE 1 de ${totalParts}. Apresente a história, construa o mistério e termine com um gancho forte para a parte 2.`;\n} else if (isLast) {\n  continuityInstruction = `Esta é a PARTE FINAL (${currentPart} de ${totalParts}). Resumo do que já aconteceu:\\n${summarySoFar}\\n\\nContinue a partir daqui e conclua a história de forma satisfatória, sem deixar gancho.`;\n} else {\n  continuityInstruction = `Esta é a PARTE ${currentPart} de ${totalParts}. Resumo do que já aconteceu:\\n${summarySoFar}\\n\\nContinue a história a partir daqui e termine com um gancho para a próxima parte.`;\n}\n\nconst systemPrompt = `Você é um roteirista especialista em canais \"dark\" do YouTube (canais sem rosto, com narração em voz sintetizada e imagens/vídeos de apoio), contando uma história em série.\n\n${continuityInstruction}\n\nGere APENAS um JSON válido, sem markdown, no seguinte formato:\n{\n  \"title\": string (título curto e envolvente APENAS desta parte, sem numerar, no máximo 45 caracteres, em português do Brasil),\n  \"description\": string (descrição para o YouTube com gancho nas primeiras linhas e um CTA sutil, em português do Brasil),\n  \"tags\": string[] (8 a 12 tags relevantes em português),\n  \"thumbnail_prompt\": string (descrição em inglês, para gerar uma thumbnail cinematográfica e impactante desta parte),\n  \"updated_summary\": string (um resumo atualizado e conciso de TUDO que aconteceu na história até e incluindo esta parte, em português, poucas frases, para servir de contexto na próxima parte),\n  \"scenes\": array com exatamente ${config.scenesCount} objetos, cada um com:\n    - \"narration\": string (texto da narração em português do Brasil, tom sombrio/misterioso, 2 a 4 frases)\n    - \"image_prompt\": string (descrição em inglês da imagem/cena, estilo cinematográfico, sombrio, para gerar via IA de imagem)\n}`;\n\nconst userPrompt = `Nicho do canal: ${niche}\\nTítulo da história: ${storyTitle}\\nIdioma da narração: ${config.language}`;\n\nconst requestBody = {\n  model: 'claude-haiku-4-5',\n  max_tokens: 4096,\n  system: systemPrompt,\n  messages: [\n    { role: 'user', content: userPrompt }\n  ]\n};\n\nreturn [{ json: { requestBody, storyTitle, niche, totalParts, currentPart } }];"},
+      "id": "ecdd42e4-b985-4c2a-9c5d-54294ac96dd5",
+      "name": "Montar Prompt do Roteiro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-416, 304]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{"name": "anthropic-version", "value": "2023-06-01"}]},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.requestBody) }}",
+        "options": {"timeout": 120000}
+      },
+      "id": "10425d3a-79f3-4d13-88a5-8285b5324886",
+      "name": "Claude - Gerar Roteiro e Cenas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [-224, 304],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {"anthropicApi": {"id": "REPLACE_WITH_YOUR_CREDENTIAL_ID", "name": "Anthropic API"}},
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {"jsCode": "function sanitizeJsonString(str) {\n  let result = '';\n  let inString = false;\n  let escaped = false;\n  for (let i = 0; i < str.length; i++) {\n    const ch = str[i];\n    const code = str.charCodeAt(i);\n    if (inString) {\n      if (escaped) { result += ch; escaped = false; continue; }\n      if (code === 92) { result += ch; escaped = true; continue; }\n      if (code === 34) { result += ch; inString = false; continue; }\n      if (code === 10) { result += '\\\\n'; continue; }\n      if (code === 13) { result += '\\\\r'; continue; }\n      if (code === 9) { result += '\\\\t'; continue; }\n      result += ch;\n    } else {\n      if (code === 34) { inString = true; }\n      result += ch;\n    }\n  }\n  return result;\n}\n\nconst raw = $input.first().json.content[0].text;\nconst cleaned = raw.trim().replace(/^```json\\s*/i, '').replace(/^```\\s*/, '').replace(/```\\s*$/, '');\n\nlet script;\ntry {\n  script = JSON.parse(sanitizeJsonString(cleaned));\n} catch (e) {\n  throw new Error(`Falha ao interpretar JSON do roteiro: ${e.message} | Conteúdo: ${cleaned.slice(0, 300)}`);\n}\n\nconst config = $('Config').first().json;\nconst prev = $('Montar Prompt do Roteiro').first().json;\nconst storyTitle = prev.storyTitle;\nconst niche = prev.niche;\nconst totalParts = prev.totalParts;\nconst currentPart = prev.currentPart;\nconst [imgW, imgH] = config.resolution === 'full-hd' ? [1920, 1080] : [1080, 1920];\n\nconst scenes = (script.scenes || []).map((scene) => {\n  const encodedPrompt = encodeURIComponent(`${scene.image_prompt}, cinematic, dark moody atmosphere, highly detailed`);\n  const seed = Math.floor(Math.random() * 100000);\n  return {\n    imageUrl: `https://image.pollinations.ai/prompt/${encodedPrompt}?width=${imgW}&height=${imgH}&nologo=true&seed=${seed}&referrer=canal-dark-n8n`,\n    narration: scene.narration\n  };\n});\n\nconst encodedThumbPrompt = encodeURIComponent(`${script.thumbnail_prompt}, cinematic, dark moody atmosphere, dramatic lighting, highly detailed, YouTube thumbnail`);\nconst thumbnailUrl = `https://image.pollinations.ai/prompt/${encodedThumbPrompt}?width=1280&height=720&nologo=true&referrer=canal-dark-n8n`;\n\nconst isLast = currentPart === totalParts;\nconst partLabel = `Parte ${currentPart}/${totalParts}`;\nconst finalTitle = `${script.title} — ${partLabel}`;\n\nconst renderRequestBody = {\n  scenes,\n  voice: config.voiceId,\n  resolution: config.resolution,\n  subtitles: false,\n  zoom: true\n};\n\nreturn [{\n  json: {\n    topic: storyTitle,\n    niche,\n    title: finalTitle,\n    description: script.description,\n    tags: script.tags || [],\n    thumbnailUrl,\n    totalParts,\n    currentPart,\n    nextStatus: isLast ? 'completed' : 'in_progress',\n    nextPart: isLast ? currentPart : currentPart + 1,\n    updatedSummary: script.updated_summary || '',\n    renderRequestBody\n  }\n}];"},
+      "id": "d09b28cf-32be-4fe7-86af-b7c0968743c4",
+      "name": "Montar Roteiro e Payload do Vídeo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-112, 16]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Montar Roteiro e Payload do Vídeo').first().json.title }}",
+        "regionCode": "={{ $('Config').first().json.youtubeRegion }}",
+        "categoryId": "={{ $('Config').first().json.youtubeCategoryId }}",
+        "options": {"description": "={{ $('Montar Roteiro e Payload do Vídeo').first().json.description }}", "privacyStatus": "={{ $('Config').first().json.youtubePrivacyStatus }}", "tags": "={{ $('Montar Roteiro e Payload do Vídeo').first().json.tags.join(',') }}"}
+      },
+      "id": "3fae4125-dacc-44a7-bf2f-add51327c116",
+      "name": "YouTube - Upload Vídeo",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [1472, 0],
+      "credentials": {"youTubeOAuth2Api": {"id": "REPLACE_WITH_YOUR_CREDENTIAL_ID", "name": "YouTube account"}},
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {"url": "={{ $('Montar Roteiro e Payload do Vídeo').first().json.thumbnailUrl }}", "options": {"response": {"response": {"responseFormat": "file"}}, "timeout": 60000}},
+      "id": "3389ac50-d2c6-4b02-bed3-0d1b419dbb18",
+      "name": "Baixar Thumbnail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1776, -16],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {"method": "POST", "url": "=https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId={{ $('YouTube - Upload Vídeo').item.json.uploadId }}", "authentication": "predefinedCredentialType", "nodeCredentialType": "youTubeOAuth2Api", "sendBody": true, "contentType": "binaryData", "inputDataFieldName": "data", "options": {"timeout": 60000}},
+      "id": "5d25db5b-745b-42b9-89c6-b231d7404c38",
+      "name": "Upload Thumbnail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [2032, -32],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {"youTubeOAuth2Api": {"id": "REPLACE_WITH_YOUR_CREDENTIAL_ID", "name": "YouTube account"}},
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {"__rl": true, "value": "YOUR_GOOGLE_SHEET_ID", "mode": "list", "cachedResultName": "Canal Dark ", "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"},
+        "sheetName": {"__rl": true, "value": "gid=0", "mode": "list", "cachedResultName": "Página1", "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"},
+        "columns": {"mappingMode": "defineBelow", "matchingColumns": ["topic"], "value": {"topic": "={{ $('Montar Roteiro e Payload do Vídeo').first().json.topic }}", "niche": "={{ $('Montar Roteiro e Payload do Vídeo').first().json.niche }}", "status": "={{ $('Montar Roteiro e Payload do Vídeo').first().json.nextStatus }}", "total_parts": "={{ $('Montar Roteiro e Payload do Vídeo').first().json.totalParts }}", "current_part": "={{ $('Montar Roteiro e Payload do Vídeo').first().json.nextPart }}", "summary_so_far": "={{ $('Montar Roteiro e Payload do Vídeo').first().json.updatedSummary }}", "title": "={{ $('Montar Roteiro e Payload do Vídeo').first().json.title }}", "video_url": "=https://youtu.be/{{ $('YouTube - Upload Vídeo').first().json.uploadId }}", "published_at": "={{ $now.toISO() }}"}, "schema": []},
+        "options": {}
+      },
+      "id": "2afd2208-d0f3-496d-b094-c0a7ad4ef6f7",
+      "name": "Registrar Publicação",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [2240, -48],
+      "credentials": {"googleSheetsOAuth2Api": {"id": "REPLACE_WITH_YOUR_CREDENTIAL_ID", "name": "Google Sheets account"}}
+    },
+    {
+      "parameters": {"jsCode": "function getFrom(nodeName) {\n  try {\n    const ref = $(nodeName);\n    if (!ref.isExecuted) return null;\n    const items = ref.all();\n    if (!items || items.length === 0) return null;\n    return items[0].json;\n  } catch (e) {\n    return null;\n  }\n}\n\nconst sources = [\n  getFrom('Montar Roteiro e Payload do Vídeo'),\n  getFrom('Montar Prompt do Roteiro'),\n  getFrom('Unir Tema')\n].filter(Boolean);\n\nconst topicSource = sources.find(s => s.topic || s.storyTitle);\nconst nicheSource = sources.find(s => s.niche);\n\nconst topic = topicSource ? (topicSource.topic || topicSource.storyTitle) : 'desconhecido';\nconst niche = nicheSource ? nicheSource.niche : (getFrom('Config') || {}).niche || 'desconhecido';\n\nconst current = ($input.first() || {}).json || {};\nconst errorMessage = current.error?.message || current.movie?.message || current.message || JSON.stringify(current).slice(0, 500);\n\nreturn [{ json: { topic, niche, status: 'error', error_message: errorMessage } }];"},
+      "id": "a49f5a2a-5e8b-47e9-bd22-ac7fba62647c",
+      "name": "Preparar Erro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1152, 592]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {"__rl": true, "value": "YOUR_GOOGLE_SHEET_ID", "mode": "list", "cachedResultName": "Canal Dark ", "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"},
+        "sheetName": {"__rl": true, "value": 538119780, "mode": "list", "cachedResultName": "Erro", "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=538119780"},
+        "columns": {"mappingMode": "defineBelow", "value": {"topic": "={{ $json.topic }}", "niche": "={{ $json.niche }}", "status": "={{ $json.status }}", "error_message": "={{ $json.error_message }}"}, "matchingColumns": [], "schema": [], "attemptToConvertTypes": false, "convertFieldsToString": false},
+        "options": {}
+      },
+      "id": "daa8dec3-980e-4ccf-aa37-5739b1845280",
+      "name": "Registrar Erro",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [1376, 592],
+      "credentials": {"googleSheetsOAuth2Api": {"id": "REPLACE_WITH_YOUR_CREDENTIAL_ID", "name": "Google Sheets account"}}
+    },
+    {
+      "parameters": {"errorMessage": "={{ $json.error_message || 'Falha no pipeline do canal dark.' }}"},
+      "id": "5f809892-4988-47eb-9a6f-2286d68c87b7",
+      "name": "Falhar Execução",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [1632, 592]
+    },
+    {
+      "parameters": {"content": "## ⚙️ Configuração necessária antes de ativar\n\n1. **Config**: edite `niche` (nicho do canal), e ajuste `voiceId`, `scenesCount`, `resolution` se quiser.\n2. **Credenciais a criar em n8n → Credentials:**\n   - **Anthropic API** — usada pelos nós HTTP que chamam a Claude API (claude-haiku-4-5, baixo custo).\n   - **Header Auth** (Generic Credential) apontando pro seu microsserviço de render: nome do header `x-api-key`.\n   - **YouTube OAuth2 API** — para upload de vídeo e thumbnail.\n3. **Planilha Google Sheets**: crie uma com as colunas `topic, niche, status, total_parts, current_part, summary_so_far, title, video_url, published_at, error_message`. Selecione essa planilha em todos os nós Google Sheets (leitura, sucesso e erro).\n4. Abra os nós Google Sheets uma vez conectados para revisar o mapeamento de colunas.\n5. Revise **YouTube - Upload Vídeo**: privacidade padrão é `private` para revisar antes de publicar — mude para `public` quando confiar no pipeline.", "height": 420, "width": 620},
+      "id": "ab70620d-3db3-4fd8-a2b2-45420602e1ec",
+      "name": "Nota - Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-2480, -208]
+    },
+    {
+      "parameters": {"content": "## 🎬 Pipeline: Canal Dark automático\n\nTodo dia: pega um tema pendente da planilha (ou gera um novo com IA) → roteiro + cenas via IA → monta o vídeo num microsserviço de render próprio (narração TTS + imagens geradas grátis via Pollinations.ai + legendas automáticas) → baixa o vídeo pronto → gera thumbnail → publica no YouTube → registra tudo na planilha.\n\n**Custo por vídeo**: poucos centavos de Claude Haiku + créditos do serviço de render (voz TTS incluída) + imagens grátis. Sem edição manual.", "height": 420, "width": 900},
+      "id": "38088fe8-a970-4ec5-8484-b641bdeaa9c5",
+      "name": "Nota - Visão Geral",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-1776, -224]
+    },
+    {
+      "parameters": {"content": "## 🚨 Tratamento de erros\nFalhas na criação do vídeo (render), no status final (erro/timeout) ou no upload do YouTube caem aqui, são registradas na planilha (`status=error`, `error_message`) e a execução é interrompida com erro visível no n8n.\n\n💡 Recomendado: configure um **Error Workflow** (Workflow Settings → Error Workflow) para receber um alerta (Telegram/Slack/E-mail) sempre que isso acontecer.", "height": 260, "width": 620},
+      "id": "c09cc034-5c34-446d-9116-799afab8bbbf-2",
+      "name": "Nota - Erros",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [880, 800]
+    },
+    {
+      "parameters": {"method": "POST", "url": "http://your-render-service:8000/render", "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth", "sendBody": true, "specifyBody": "json", "jsonBody": "={{ JSON.stringify($json.renderRequestBody) }}", "options": {"response": {"response": {"responseFormat": "file"}}, "timeout": 900000}},
+      "id": "4eb236d4-240e-4594-8bed-5d5200444a37",
+      "name": "Render Service - Criar Vídeo",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [208, 16],
+      "credentials": {"httpHeaderAuth": {"id": "REPLACE_WITH_YOUR_CREDENTIAL_ID", "name": "Render Service API Key"}},
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 4,
+      "waitBetweenTries": 30000
+    },
+    {
+      "id": "f3b6a9c2-1e4d-4a7b-9c3e-2d5f8a6b7c10",
+      "name": "Buscar Temas Já Usados",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [-1744, 576],
+      "parameters": {
+        "documentId": {"__rl": true, "value": "YOUR_GOOGLE_SHEET_ID", "mode": "list", "cachedResultName": "Canal Dark ", "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"},
+        "sheetName": {"__rl": true, "value": "gid=0", "mode": "list", "cachedResultName": "Página1", "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"},
+        "options": {}
+      },
+      "credentials": {"googleSheetsOAuth2Api": {"id": "REPLACE_WITH_YOUR_CREDENTIAL_ID", "name": "Google Sheets account"}}
+    }
+  ],
+  "connections": {
+    "Agendamento Diário": {"main": [[{"node": "Config", "type": "main", "index": 0}]]},
+    "Config": {"main": [[{"node": "Ler Calendário de Conteúdo", "type": "main", "index": 0}]]},
+    "Ler Calendário de Conteúdo": {"main": [[{"node": "Selecionar Tema Pendente", "type": "main", "index": 0}]]},
+    "Selecionar Tema Pendente": {"main": [[{"node": "Tem Tema Pendente?", "type": "main", "index": 0}]]},
+    "Tem Tema Pendente?": {"main": [[{"node": "Unir Tema", "type": "main", "index": 0}], [{"node": "Buscar Temas Já Usados", "type": "main", "index": 0}]]},
+    "Montar Prompt do Tema": {"main": [[{"node": "Claude - Gerar Tema", "type": "main", "index": 0}]]},
+    "Claude - Gerar Tema": {"main": [[{"node": "Parse Tema Gerado", "type": "main", "index": 0}], [{"node": "Preparar Erro", "type": "main", "index": 0}]]},
+    "Parse Tema Gerado": {"main": [[{"node": "Unir Tema", "type": "main", "index": 1}]]},
+    "Unir Tema": {"main": [[{"node": "Montar Prompt do Roteiro", "type": "main", "index": 0}]]},
+    "Montar Prompt do Roteiro": {"main": [[{"node": "Claude - Gerar Roteiro e Cenas", "type": "main", "index": 0}]]},
+    "Claude - Gerar Roteiro e Cenas": {"main": [[{"node": "Montar Roteiro e Payload do Vídeo", "type": "main", "index": 0}], [{"node": "Preparar Erro", "type": "main", "index": 0}]]},
+    "Montar Roteiro e Payload do Vídeo": {"main": [[{"node": "Render Service - Criar Vídeo", "type": "main", "index": 0}]]},
+    "YouTube - Upload Vídeo": {"main": [[{"node": "Baixar Thumbnail", "type": "main", "index": 0}], [{"node": "Preparar Erro", "type": "main", "index": 0}]]},
+    "Baixar Thumbnail": {"main": [[{"node": "Upload Thumbnail", "type": "main", "index": 0}], [{"node": "Registrar Publicação", "type": "main", "index": 0}]]},
+    "Upload Thumbnail": {"main": [[{"node": "Registrar Publicação", "type": "main", "index": 0}], [{"node": "Registrar Publicação", "type": "main", "index": 0}]]},
+    "Preparar Erro": {"main": [[{"node": "Registrar Erro", "type": "main", "index": 0}]]},
+    "Registrar Erro": {"main": [[{"node": "Falhar Execução", "type": "main", "index": 0}]]},
+    "Render Service - Criar Vídeo": {"main": [[{"node": "YouTube - Upload Vídeo", "type": "main", "index": 0}], [{"node": "Preparar Erro", "type": "main", "index": 0}]]},
+    "Buscar Temas Já Usados": {"main": [[{"node": "Montar Prompt do Tema", "type": "main", "index": 0}]]}
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  }
+}
